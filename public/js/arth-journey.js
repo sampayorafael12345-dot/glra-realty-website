@@ -147,33 +147,31 @@
   function file(c, m) { return VDIR + B[c.i].id + '-' + c.k + '-' + m + (phone() ? '-m' : '') + '.mp4?v=' + VVER; }
   function poster(c, m) { return VDIR + B[c.i].id + '-' + c.k + '-' + m + '.webp?v=' + VVER; }
   function setPoster(c) { var p = poster(c, mode); if (c.img.getAttribute('src') !== p) c.img.src = p; }
-  function load(c) {
+  // Clips stream straight from the server and play at normal speed when
+  // their moment comes; scroll decides which moment it is, not the frame.
+  function load(c, pre) {
     var url = file(c, mode);
-    if (c.url === url && (c.video || c.loading)) return;
+    if (c.url === url && c.video) { if (pre === 'auto' && c.video.preload !== 'auto') c.video.preload = 'auto'; return; }
     c.url = url;
-    var my = c.loading = fetch(url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); })
-      .then(function (blob) {
-        if (c.loading !== my) return;            // the mode changed while this was on its way
-        var v = document.createElement('video');
-        v.muted = true; v.playsInline = true; v.preload = 'auto';
-        v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
-        v.src = URL.createObjectURL(blob);
-        v.addEventListener('loadedmetadata', function () { c.dur = v.duration || 10; v.currentTime = Math.min(c.cur, c.dur - 0.05); });
-        v.addEventListener('seeked', function () { v.classList.add('ready'); }, { once: true });
-        if (c.video) { URL.revokeObjectURL(c.video.src); c.video.remove(); }
-        c.video = v; c.loading = null; c.wrap.appendChild(v);
-        primeOne(v);
-      })
-      .catch(function () { if (c.loading === my) c.loading = null; });
+    var v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = pre || 'auto';
+    v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('disablepictureinpicture', '');
+    v.addEventListener('loadeddata', function () { v.classList.add('ready'); });
+    v.src = url;
+    if (c.video) { c.video.pause(); c.video.removeAttribute('src'); c.video.load(); c.video.remove(); }
+    c.video = v; c.state = 'off'; c.wrap.appendChild(v);
+    apply(c);
   }
-  // iOS does not paint a muted video that has never played; a play/pause on
-  // the first touch fixes it.
-  var touched = false;
-  function primeOne(v) { if (!touched) return; var p = v.play(); if (p && p.then) p.then(function () { v.pause(); }).catch(function () {}); }
-  addEventListener('touchstart', function () {
-    if (touched) return; touched = true;
-    Object.keys(clips).forEach(function (k) { if (clips[k].video) primeOne(clips[k].video); });
-  }, { passive: true, once: true });
+  function want(c, st) { if (c.state === st) return; var prev = c.state; c.state = st; c.prev = prev; apply(c); }
+  function apply(c) {
+    var v = c.video; if (!v) return;
+    if (c.state === 'play') {
+      if (c.prev !== 'play' && c.prev !== 'hold0') { try { v.currentTime = 0; } catch (e) {} }
+      var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
+    } else if (c.state === 'hold0') {
+      v.pause(); if (v.currentTime > 0.05) { try { v.currentTime = 0; } catch (e) {} }
+    } else v.pause();
+  }
 
   function setMode(m, user) {
     if (m !== 'day' && m !== 'night') return;
@@ -185,7 +183,7 @@
       var c = clips[k];
       if (c.img.getAttribute('src')) setPoster(c);
       if (mapCards[c.i].getAttribute('src')) setMapCard(c.i);
-      if (c.video) { c.video.classList.remove('ready'); c.video.style.visibility = 'hidden'; }
+      if (c.video) { c.video.classList.remove('ready'); }
       c.url = null;
     });
     need();
@@ -221,7 +219,10 @@
     [i, i + 1].forEach(function (j) {
       if (j >= B.length) return;
       setMapCard(j);
-      ['rise', 'sig'].forEach(function (k) { var c = clips[j + ':' + k]; setPoster(c); load(c); });
+      ['rise', 'sig'].forEach(function (k) {
+        var c = clips[j + ':' + k]; setPoster(c);
+        load(c, j === i || k === 'rise' ? 'auto' : 'metadata');   // the next building's long shot waits its turn
+      });
     });
   }
   var lastNeed = -1;
@@ -277,8 +278,10 @@
       c.wrap.style.opacity = on ? show.o : (un ? under.o : 0);
       c.wrap.style.zIndex = on ? 2 : 1;
       c.wrap.classList.toggle('on', (!!on && show.o > 0) || (!!un && under.o > 0));
-      if (on) c.target = show.t;
-      if (un) c.target = 1;
+      var st = 'off';
+      if (on) st = (p.kind === 'rise' || p.kind === 'sig') ? 'play' : 'hold0';
+      else if (un) st = 'hold';
+      want(c, st);
     });
     active = show ? show.c : null;
     // copy
@@ -311,22 +314,6 @@
     return d < 1 ? Math.round(d * 1000 / 50) * 50 + ' m away' : (d < 20 ? d.toFixed(1) : Math.round(d)) + ' km away';
   }
 
-  /* ── Scrubbing ────────────────────────────────────────────────────── */
-  function tick() {
-    raf = 0;
-    var c = active;
-    if (c && c.video && c.video.readyState >= 1) {
-      var v = c.video, want = clamp(c.target || 0, 0, 1) * (c.dur - 0.06);
-      c.cur += (want - c.cur) * 0.35;
-      if (Math.abs(want - c.cur) < 0.01) c.cur = want;
-      if (!v.seeking && Math.abs(v.currentTime - c.cur) > (phone() ? 0.05 : 0.02)) v.currentTime = c.cur;
-      if (v.classList.contains('ready')) v.style.visibility = '';
-      if (Math.abs(want - c.cur) > 0.001 || v.seeking) schedule();
-    }
-  }
-  var raf = 0;
-  function schedule() { if (!raf) raf = requestAnimationFrame(tick); }
-
   /* ── Scroll and size ──────────────────────────────────────────────── */
   // The site's navbar stays stuck to the top; the stage sits just under it.
   function navBottom() {
@@ -349,7 +336,7 @@
     playhead = clamp(y / innerHeight, 0, total - 1e-4);
     inView = y > -innerHeight && y < (total + 1) * innerHeight;
     if (!inView) return;
-    frame(); schedule();
+    frame();
   }
   function jump(i) {
     var p = parts.filter(function (x) { return x.kind === 'rise' && x.i === i; })[0];
