@@ -619,6 +619,98 @@
 }
 </style>
 <link rel="stylesheet" href="/css/tactile.css?v=153">
+<style id="aj-css">
+/* ══ The journey: scroll film across the five addresses (js/arth-journey.js) ══ */
+.aj{position:relative;display:none}
+html.aj-on .aj{display:block}
+html.aj-on #wall{display:none}
+html.aj-on .hero{min-height:0 !important}
+html.aj-on .hero .hero-sub{display:none}
+.aj{--aj-bg:#efebe3;--aj-land:#e3ddd0;--aj-edge:#cdc3b0;--aj-pin:#b8862f;--aj-ink:#1c1a16;--aj-soft:#5f584c;--aj-glass:rgba(250,247,241,.82);--aj-line:rgba(28,26,22,.14)}
+.aj[data-mode="night"]{--aj-bg:#0b1019;--aj-land:#243046;--aj-edge:#4b5c7c;--aj-pin:#dcc08a;--aj-ink:#f3efe6;--aj-soft:#a9a397;--aj-glass:rgba(12,16,24,.72);--aj-line:rgba(243,239,230,.16)}
+.aj-pinwrap{position:sticky;top:var(--aj-top,0px);height:calc(100vh - var(--aj-top,0px));height:calc(100svh - var(--aj-top,0px));overflow:hidden}
+.aj-stage{position:absolute;inset:0;background:var(--aj-bg);color:var(--aj-ink);transition:background .5s ease,color .5s ease}
+.aj-map{position:absolute;inset:0;transition:opacity .25s linear}
+.aj-map svg{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;overflow:visible;max-width:none}
+.aj-land{fill:var(--aj-land);stroke:var(--aj-edge);stroke-width:calc(1.2px / var(--k,1));transition:fill .5s ease,stroke .5s ease}
+.aj-route{stroke:var(--aj-pin);stroke-width:calc(2.5px / var(--k,1));stroke-dasharray:1;stroke-dashoffset:1;stroke-linecap:round;fill:none;opacity:.9}
+.aj-pin{fill:var(--aj-pin);r:calc(5px / var(--k,1));opacity:.25;transition:opacity .4s ease}
+.aj-pin.lit{opacity:1}
+.aj-pin.now{animation:ajPulse 1.6s ease-in-out infinite}
+@keyframes ajPulse{50%{opacity:.45}}
+.aj-labels{position:absolute;inset:0;pointer-events:none;transition:opacity .3s linear}
+.aj-label{position:absolute;left:0;top:0;white-space:nowrap;font:600 11px/1 var(--sans,Inter,system-ui,sans-serif);letter-spacing:.14em;text-transform:uppercase;color:var(--aj-soft);margin:-5px 0 0 14px}
+.aj-label:empty{display:none}
+.aj-vids{position:absolute;inset:0}
+.aj-clip{position:absolute;inset:0;opacity:0;pointer-events:none}
+.aj-clip img,.aj-clip video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.aj-clip video{visibility:hidden}
+.aj-veil{position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(90deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,.18) 45%,rgba(0,0,0,0) 70%)}
+.aj-copy{position:absolute;inset:0;pointer-events:none}
+.aj-plate{position:absolute;left:50%;bottom:11%;transform:translateX(-50%);opacity:0;font-size:clamp(54px,9vw,132px);line-height:1;color:#fff;text-shadow:0 2px 30px rgba(0,0,0,.45);white-space:nowrap}
+.aj-card{position:absolute;left:clamp(18px,5vw,72px);bottom:clamp(70px,11vh,120px);width:min(430px,calc(100% - 36px));opacity:0;color:#fff}
+.aj-where{display:block;font:600 11px/1.3 var(--sans,Inter,sans-serif);letter-spacing:.16em;text-transform:uppercase;color:var(--ac);margin-bottom:10px}
+.aj-name{font-size:clamp(44px,6vw,76px);line-height:1;margin:0 0 14px !important;color:#fff}
+.aj-line{font:400 16px/1.55 var(--sans,Inter,sans-serif);color:rgba(255,255,255,.88);margin:0 0 16px !important;max-width:40ch}
+.aj-facts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.aj-facts span{font:600 12px/1 var(--mono,'JetBrains Mono',monospace);padding:8px 10px;border:1px solid rgba(255,255,255,.28);background:rgba(0,0,0,.25);color:#fff;white-space:nowrap}
+.aj-go{display:inline-flex;align-items:center;gap:10px;font:700 13px/1 var(--sans,Inter,sans-serif);letter-spacing:.08em;text-transform:uppercase;color:#111 !important;background:var(--ac);padding:14px 18px;text-decoration:none}
+.aj-go em{font-style:normal;transition:transform .2s ease}
+.aj-go:hover em{transform:translateX(4px)}
+.aj-note{display:block;margin-top:14px;font:400 11px/1.4 var(--sans,Inter,sans-serif);color:rgba(255,255,255,.62)}
+.aj-cap{position:absolute;left:50%;top:12%;transform:translateX(-50%);width:min(760px,calc(100% - 40px));text-align:center;opacity:0;pointer-events:none;color:var(--aj-ink)}
+.aj-cap b{display:block;font:700 clamp(30px,4.6vw,58px)/1.05 var(--display,'Archivo',sans-serif);letter-spacing:-.02em}
+.aj-cap i{display:block;font-style:normal;margin-top:10px;font:500 15px/1.4 var(--sans,Inter,sans-serif);color:var(--aj-soft)}
+.aj-cap em{display:inline-block;margin-top:14px;font:600 12px/1 var(--mono,'JetBrains Mono',monospace);letter-spacing:.08em;font-style:normal;color:var(--aj-pin);border:1px solid var(--aj-line);padding:8px 12px}
+.aj-cap a{pointer-events:auto;display:inline-block;margin-top:18px;font:700 13px/1 var(--sans,Inter,sans-serif);letter-spacing:.08em;text-transform:uppercase;color:#111 !important;background:var(--aj-pin);padding:14px 18px;text-decoration:none}
+.aj-rail{position:absolute;right:clamp(12px,2.4vw,32px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;z-index:3}
+.aj-dot{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:6px 4px;color:var(--aj-soft);font:600 11px/1 var(--sans,Inter,sans-serif);letter-spacing:.12em;text-transform:uppercase}
+.aj-dot i{width:8px;height:8px;border-radius:50%;border:1.5px solid currentColor;transition:all .3s ease;order:2}
+.aj-dot span{opacity:0;transform:translateX(6px);transition:all .25s ease}
+.aj-dot:hover span,.aj-dot:focus-visible span,.aj-dot.on span{opacity:1;transform:none}
+.aj-dot.on{color:var(--ac)}
+.aj-dot.on i,.aj-dot.done i{background:var(--ac);border-color:var(--ac)}
+.aj-dot:focus-visible{outline:2px solid var(--aj-pin);outline-offset:2px}
+.aj-stage:has(.aj-clip.on) .aj-dot{color:rgba(255,255,255,.78)}
+.aj-stage:has(.aj-clip.on) .aj-dot.on{color:var(--ac)}
+.aj-mode{position:absolute;right:clamp(12px,2.4vw,32px);top:16px;display:flex;border:1px solid var(--aj-line);background:var(--aj-glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:3}
+.aj-mode button{all:unset;cursor:pointer;padding:10px 14px;font:600 12px/1 var(--sans,Inter,sans-serif);letter-spacing:.06em;color:var(--aj-soft);display:flex;align-items:center;gap:7px;min-height:20px}
+.aj-mode button[aria-pressed="true"]{background:var(--aj-pin);color:#111}
+.aj-mode button:focus-visible{outline:2px solid var(--aj-pin);outline-offset:2px}
+.aj-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--aj-line);z-index:3}
+.aj-bar span{display:block;height:100%;background:var(--aj-pin);transform-origin:0 50%;transform:scaleX(0)}
+.aj-hint{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;font:600 11px/1 var(--sans,Inter,sans-serif);letter-spacing:.18em;text-transform:uppercase;color:var(--aj-soft);transition:opacity .4s ease;pointer-events:none}
+.aj-hint i{width:1px;height:34px;background:linear-gradient(var(--aj-pin),transparent);animation:ajHint 1.8s ease-in-out infinite}
+@keyframes ajHint{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+/* the theme styles every button and heading with !important; take these back */
+.aj .aj-dot,.aj .aj-mode button{background:transparent !important;border:0 !important;padding:6px 4px !important;font-family:var(--sans,Inter,sans-serif) !important;font-size:11px !important;letter-spacing:.12em !important;font-weight:600 !important;box-shadow:none !important;color:inherit;display:flex !important;gap:10px !important;transition:color .25s ease !important}
+.aj .aj-dot{color:var(--aj-soft) !important}
+.aj .aj-dot.on{color:var(--ac) !important}
+.aj .aj-stage:has(.aj-clip.on) .aj-dot{color:rgba(255,255,255,.8) !important}
+.aj .aj-stage:has(.aj-clip.on) .aj-dot.on{color:var(--ac) !important}
+.aj .aj-dot:hover{background:transparent !important;color:var(--aj-ink) !important}
+.aj .aj-mode button{padding:10px 14px !important;color:var(--aj-soft) !important;gap:7px !important}
+.aj .aj-mode button:hover{background:transparent !important;color:var(--aj-ink) !important}
+.aj .aj-mode button[aria-pressed="true"],.aj .aj-mode button[aria-pressed="true"]:hover{background:var(--aj-pin) !important;color:#111 !important}
+.aj .aj-name{font-size:clamp(44px,6vw,76px) !important;line-height:.95 !important;color:#fff !important}
+.aj .aj-line{font-family:var(--sans,Inter,sans-serif) !important;line-height:1.55 !important}
+.aj .aj-cap b{font-family:var(--sans,Inter,sans-serif) !important;font-weight:800 !important;letter-spacing:-.025em !important}
+.aj .aj-cap i{font-family:var(--sans,Inter,sans-serif) !important;letter-spacing:.01em}
+.aj .aj-cap .aj-k{display:block;font:600 11px/1 var(--mono,'JetBrains Mono',monospace);letter-spacing:.2em;text-transform:uppercase;color:var(--aj-pin);margin-bottom:14px}
+.aj .aj-cap .aj-n{display:block;font-size:clamp(52px,7.5vw,104px);line-height:1;color:var(--aj-ink)}
+@media (max-width:860px){
+  .aj-card{left:16px;right:16px;width:auto;bottom:64px}
+  .aj-line{font-size:15px}
+  .aj-veil{background:linear-gradient(0deg,rgba(0,0,0,.7) 0%,rgba(0,0,0,.25) 55%,rgba(0,0,0,0) 80%)}
+  .aj-rail{top:auto;bottom:18px;right:auto;left:50%;transform:translateX(-50%);flex-direction:row;gap:2px}
+  .aj-dot span{display:none}
+  .aj-dot{padding:8px}
+  .aj-plate{bottom:18%}
+  .aj-cap{top:9%}
+  .aj-hint{bottom:56px}
+  .aj-mode{top:12px}
+}
+</style>
 </head>
 <body class="dark-mode">
 <div class="ab-top-strip"><span><span class="live"></span>LIVE &middot; By appointment only</span><span>MAKATI &middot; SINCE 2018</span></div>
@@ -747,6 +839,13 @@
 
   </div>
 </header>
+
+<!-- ══ 1b. THE JOURNEY — scroll film across the five (js/arth-journey.js) ══ -->
+<section class="aj" id="journey" aria-label="A scroll-through film of the five Arthaland buildings" data-video="/video/arthaland/" data-v="1"
+  data-intro="&lt;b&gt;Five addresses. One standard.&lt;/b&gt;&lt;i&gt;Scroll to travel from Makati to Cebu.&lt;/i&gt;"
+  data-outro="&lt;b&gt;Four cities. Five buildings.&lt;/b&gt;&lt;i&gt;LEED, WELL, EDGE and BERDE pursued on every one.&lt;/i&gt;&lt;a href=&quot;#enquire&quot;&gt;Not sure which? Ask us&lt;/a&gt;">
+<script type="application/json" id="journey-data">[{"id": "sondris", "name": "Sondris", "city": "Makati", "where": "Legazpi Village, Makati", "ll": [14.5513, 121.0168], "accent": "#c99a4e", "font": "f-sondris", "href": "/sondris.html", "line": "Thirty-seven storeys on Arnaiz Avenue, built with Mitsui Fudosan (Asia). From the two-bedroom up, the balcony becomes an enclosed Sun Room.", "facts": ["252 residences", "46&ndash;230 sqm", "From &#8369;21.1M", "Turnover 2030"], "note": "Artist's perspective, animated. Prices and dates are the developer's and can change."}, {"id": "eluria", "name": "Eluria", "city": "Makati", "where": "Rada Street, Makati", "ll": [14.5551, 121.0181], "accent": "#9cae94", "font": "f-eluria", "href": "/eluria.html", "line": "Thirty-seven residences in thirty-one storeys, two to a floor, each reached by a private lift that opens inside the home.", "facts": ["37 residences", "288&ndash;580 sqm", "Now selling"], "note": "Artist's perspective, animated."}, {"id": "liv", "name": "Liv", "city": "Quezon City", "where": "Katipunan Avenue, Quezon City", "ll": [14.632, 121.0734], "accent": "#6fa9b5", "font": "f-liv", "href": "/liv.html", "line": "Forty-six storeys on Katipunan with a private bridgeway into Ateneo Gate 1. Studios from 24 sqm, the way into the portfolio.", "facts": ["748 residences", "24&ndash;70 sqm", "From &#8369;8.3M", "Turnover 2031"], "note": "Artist's perspective, animated. Prices and dates are the developer's and can change."}, {"id": "una", "name": "Una", "city": "Bi&ntilde;an, Laguna", "where": "Sevina Park, Bi&ntilde;an, Laguna", "ll": [14.2574, 121.0452], "accent": "#cf8567", "font": "f-una", "href": "/una.html", "line": "Three towers in Sevina Park, next door to De La Salle Laguna. Studios and one-bedrooms come with air conditioning, kitchen, bed and wardrobe.", "facts": ["1,236 residences", "28&ndash;37 sqm", "From &#8369;5.8M", "From 2026"], "note": "Artist's perspective, animated. Prices and dates are the developer's and can change."}, {"id": "lucima", "name": "Lucima", "city": "Cebu", "where": "Cebu Business Park", "ll": [10.3178, 123.9085], "accent": "#cbbd9a", "font": "f-lucima", "href": "/lucima.html", "line": "The one that is finished. Turned over in 2024: thirty-seven storeys on Cardinal Rosales Avenue with 2.9 metre ceilings.", "facts": ["265 residences", "38&ndash;318 sqm", "Completed 2024"], "note": "Developer imagery, animated."}]</script>
+</section>
 
 <!-- ══ 2. STATEMENT ════════════════════════════════════════════════ -->
 <section class="ah-sec say" id="about">
@@ -1067,5 +1166,7 @@ if (typeof syncLogos === 'function') syncLogos();
 </script>
 <script src="/js/brutalist-shell.js?v=150" defer></script>
 <script src="/js/a11y.js?v=149" defer></script>
+<script src="/js/ph-map.js?v=1" defer></script>
+<script src="/js/arth-journey.js?v=1" defer></script>
 </body>
 </html>
