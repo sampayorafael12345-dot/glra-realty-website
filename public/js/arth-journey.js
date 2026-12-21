@@ -47,11 +47,13 @@
   var mode = initialMode();
 
   /* ── Timeline ──────────────────────────────────────────────────────── */
-  var W = { intro: 1.1, travel: 1.0, rise: 1.7, sig: 1.9, out: 0.45, outro: 1.0 };
+  // card: the clean street map of the address, with the name; rise: the
+  // tower grows out of the city; sig: the building's own camera move + facts.
+  var W = { intro: 1.0, card: 0.8, rise: 1.0, sig: 1.6, outro: 1.0 };
   var parts = [], total = 0;
-  function add(kind, i) { parts.push({ kind: kind, i: i, a: total, b: total + W[kind] }); total += W[kind]; }
+  function add(kind, i, w) { w = w || W[kind]; parts.push({ kind: kind, i: i, a: total, b: total + w }); total += w; }
   add('intro', -1);
-  B.forEach(function (b, i) { add('travel', i); add('rise', i); add('sig', i); add('out', i); });
+  B.forEach(function (b, i) { add('card', i); add('rise', i, W.rise * (b.riseW || 1)); add('sig', i, W.sig * (b.sigW || 1)); });
   add('outro', -1);
 
   /* ── DOM ───────────────────────────────────────────────────────────── */
@@ -85,6 +87,9 @@
     var s = el('span', 'aj-label', (i > 0 && B[i - 1].city === b.city) ? '' : b.city);
     labels.appendChild(s); return s;
   });
+  var cardsBox = el('div', 'aj-mapcards');
+  var mapCards = B.map(function (b) { var m = el('img', 'aj-mapcard'); m.alt = ''; m.decoding = 'async'; cardsBox.appendChild(m); return m; });
+  function setMapCard(i) { var u = VDIR + B[i].id + '-map-' + mode + '.webp?v=' + VVER; if (mapCards[i].getAttribute('src') !== u) mapCards[i].src = u; }
   var vids = el('div', 'aj-vids');
   var veil = el('div', 'aj-veil');
   var copy = el('div', 'aj-copy');
@@ -122,7 +127,7 @@
   });
   var bar = el('div', 'aj-bar', '<span></span>');
   var hint = el('div', 'aj-hint', '<span>Scroll to travel</span><i aria-hidden="true"></i>');
-  stage.appendChild(mapBox); stage.appendChild(labels); stage.appendChild(vids); stage.appendChild(veil);
+  stage.appendChild(mapBox); stage.appendChild(labels); stage.appendChild(cardsBox); stage.appendChild(vids); stage.appendChild(veil);
   stage.appendChild(copy); stage.appendChild(cap); stage.appendChild(rail); stage.appendChild(toggle);
   stage.appendChild(bar); stage.appendChild(hint);
   var pinWrap = el('div', 'aj-pinwrap'); pinWrap.appendChild(stage);
@@ -179,31 +184,17 @@
     Object.keys(clips).forEach(function (k) {
       var c = clips[k];
       if (c.img.getAttribute('src')) setPoster(c);
+      if (mapCards[c.i].getAttribute('src')) setMapCard(c.i);
       if (c.video) { c.video.classList.remove('ready'); c.video.style.visibility = 'hidden'; }
       c.url = null;
     });
     need();
   }
 
-  /* ── Geometry of the map camera ────────────────────────────────────── */
+  /* ── The country map (intro and outro only) ───────────────────────── */
   var vw = innerWidth, vh = innerHeight, sectionTop = 0, navH = 0, lastView = null;
   var COUNTRY = { x: MAP.w * 0.5, y: MAP.h * 0.5, z: 1 };
   function fitZ() { return Math.min(vw / MAP.w, vh / MAP.h) * 0.92; }
-  var DEEP = 320;                       // how far in the map goes before the video takes over
-  function pinView(i, z) { var p = MAP.pins[B[i].id]; return { x: p[0], y: p[1], z: z }; }
-  function between(i) {                 // a view wide enough to show the hop from i-1 to i
-    var p = MAP.pins[B[i - 1].id], q = MAP.pins[B[i].id];
-    var dx = Math.abs(p[0] - q[0]) + 40, dy = Math.abs(p[1] - q[1]) + 40;
-    var z = Math.min(MAP.w / dx, MAP.h / dy) * 0.55;
-    return Math.max(1, Math.min(z, DEEP * 0.5));
-  }
-  function flight(a, b, t, zMid) {      // zoom out to zMid and back in, centre eased between
-    var e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-    var la = Math.log(a.z), lb = Math.log(b.z), lm = Math.log(zMid);
-    var base = la + (lb - la) * e;
-    var dip = Math.max(0, Math.min(la, lb) - lm) * Math.sin(Math.PI * t);
-    return { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, z: Math.exp(base - dip) };
-  }
   function place(v) {
     lastView = v;
     var k = fitZ() * v.z;
@@ -229,59 +220,65 @@
     if (p.kind === 'outro') i = B.length - 1;
     [i, i + 1].forEach(function (j) {
       if (j >= B.length) return;
+      setMapCard(j);
       ['rise', 'sig'].forEach(function (k) { var c = clips[j + ':' + k]; setPoster(c); load(c); });
     });
   }
   var lastNeed = -1;
   function frame() {
     var p = partAt(playhead), u = clamp((playhead - p.a) / (p.b - p.a), 0, 1);
-    var i = p.i, view = COUNTRY, show = null, mapOn = 1, label = 0;
+    var i = p.i, show = null, mapOn = 0, label = 0, cardO = -1, cardI = -1, under = null;
     var capText = '', capOn = 0;
-
-    if (p.kind === 'intro') {
-      view = COUNTRY; label = 1;
-      capText = root.getAttribute('data-intro') || ''; capOn = 1 - ss(.75, 1, u);
-    } else if (p.kind === 'travel') {
-      var from = i === 0 ? COUNTRY : pinView(i - 1, DEEP);
-      var zMid = i === 0 ? 1 : between(i);
-      view = flight(from, pinView(i, DEEP), u, zMid);
-      label = i === 0 ? 1 - ss(.15, .35, u) : 0;
-      capOn = ss(.05, .25, u) * (1 - ss(.75, .95, u));
-      capText = '<span class="aj-k">' + (i + 1) + ' of ' + B.length + '</span>' +
-        '<span class="aj-n ' + (B[i].font || '') + '">' + B[i].name + '</span>' +
-        '<i>' + B[i].where + '</i>' + (i > 0 ? '<em>' + hop(i) + '</em>' : '');
-      mapOn = 1; show = { c: clips[i + ':rise'], t: 0, o: ss(.62, .9, u) };
-    } else if (p.kind === 'rise') {
-      show = { c: clips[i + ':rise'], t: u, o: 1 }; mapOn = 0;
-    } else if (p.kind === 'sig') {
-      show = { c: clips[i + ':sig'], t: u, o: 1 }; mapOn = 0;
-    } else if (p.kind === 'out') {
-      view = flight(pinView(i, DEEP * .5), pinView(i, DEEP * .15), u, DEEP * .15);
-      show = { c: clips[i + ':sig'], t: 1, o: 1 - ss(0, .7, u) }; mapOn = 1;
-    } else if (p.kind === 'outro') {
-      view = flight(pinView(B.length - 1, DEEP * .15), COUNTRY, ss(0, .6, u), 1); label = ss(.3, .6, u);
-      capText = root.getAttribute('data-outro') || ''; capOn = ss(.35, .65, u);
+    function capFor(j) {
+      return '<span class="aj-k">' + (j + 1) + ' of ' + B.length + '</span>' +
+        '<span class="aj-n ' + (B[j].font || '') + '">' + B[j].name + '</span>' +
+        '<i>' + B[j].where + '</i>' + (j > 0 ? '<em>' + hop(j) + '</em>' : '');
     }
+    if (p.kind === 'intro') {
+      mapOn = 1 - ss(.6, .74, u); label = mapOn;
+      capText = root.getAttribute('data-intro') || ''; capOn = 1 - ss(.5, .64, u);
+      cardI = 0; cardO = ss(.72, .88, u);                    // dip: the country goes, then the street map comes
+    } else if (p.kind === 'card') {
+      cardI = i; cardO = 1;
+      if (i > 0) {                                          // dip: the last shot goes, then the map comes
+        under = { c: clips[(i - 1) + ':sig'], o: 1 - ss(0, .22, u) };
+        cardO = ss(.18, .36, u);
+      }
+      capText = capFor(i); capOn = ss(.2, .36, u) * (1 - ss(.58, .7, u));
+      show = { c: clips[i + ':rise'], t: 0, o: ss(.72, .92, u) };
+    } else if (p.kind === 'rise') {
+      show = { c: clips[i + ':rise'], t: u, o: 1 };
+    } else if (p.kind === 'sig') {
+      show = { c: clips[i + ':sig'], t: u, o: 1 };
+    } else if (p.kind === 'outro') {
+      mapOn = ss(.22, .45, u); label = ss(.35, .6, u);
+      under = { c: clips[(B.length - 1) + ':sig'], o: 1 - ss(0, .25, u) };
+      capText = root.getAttribute('data-outro') || ''; capOn = ss(.4, .65, u);
+    }
+    var view = COUNTRY;
     place(view);
-    mapBox.style.opacity = mapOn ? 1 : 0;
+    mapBox.style.opacity = mapOn;
+    mapCards.forEach(function (m, j) { m.style.opacity = j === cardI ? Math.max(0, cardO) : 0; });
     labels.style.opacity = label;
     // pins: lit once reached, the current one pulses
     var reached = p.kind === 'intro' ? Math.floor(u * 6) - 1 : (p.kind === 'outro' ? B.length : i);
     pinEls.forEach(function (c, j) {
-      var lit = p.kind === 'intro' ? j <= reached : (p.kind === 'outro' || j <= reached);
-      c.classList.toggle('lit', lit); c.classList.toggle('now', j === i && p.kind === 'travel');
+      var lit = p.kind === 'intro' ? j <= reached : true;
+      c.classList.toggle('lit', lit); c.classList.toggle('now', false);
     });
     routeEls.forEach(function (l, j) {
       if (!l) return;
-      var d = j < i || p.kind === 'outro' ? 1 : (j === i && p.kind === 'travel' ? ss(.1, .75, u) : (j === i ? 1 : 0));
+      var d = p.kind === 'outro' ? ss(.45, .85, u) : 0;
       l.style.strokeDashoffset = String(1 - d);
     });
     // clips
     Object.keys(clips).forEach(function (k) {
-      var c = clips[k], on = show && show.c === c;
-      c.wrap.style.opacity = on ? show.o : 0;
-      c.wrap.classList.toggle('on', !!on && show.o > 0);
+      var c = clips[k], on = show && show.c === c, un = under && under.c === c;
+      c.wrap.style.opacity = on ? show.o : (un ? under.o : 0);
+      c.wrap.style.zIndex = on ? 2 : 1;
+      c.wrap.classList.toggle('on', (!!on && show.o > 0) || (!!un && under.o > 0));
       if (on) c.target = show.t;
+      if (un) c.target = 1;
     });
     active = show ? show.c : null;
     // copy
@@ -304,7 +301,7 @@
     dots.forEach(function (d, j) { d.classList.toggle('on', j === cur); d.classList.toggle('done', j < cur); });
     bar.firstChild.style.transform = 'scaleX(' + (playhead / total) + ')';
     hint.style.opacity = playhead < .25 ? 1 : 0;
-    var key = (p.kind === 'outro' ? B.length : Math.max(0, i));
+    var key = (p.kind === 'outro' ? B.length - 1 : Math.max(0, i));
     if (key !== lastNeed) { lastNeed = key; need(); }
   }
   function hop(i) {

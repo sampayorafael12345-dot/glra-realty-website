@@ -626,6 +626,10 @@ html.aj-on .aj{display:block}
 html.aj-on #wall{display:none}
 html.aj-on .hero{min-height:0 !important}
 html.aj-on .hero .hero-sub{display:none}
+/* with the film on, the film is the opening screen; the h1 stays for search engines and screen readers */
+html.aj-on .hero{position:absolute !important;width:1px !important;height:1px !important;overflow:hidden !important;clip:rect(0 0 0 0) !important;clip-path:inset(50%) !important;padding:0 !important;margin:0 !important;border:0 !important}
+.aj.gl-reveal,.aj.gl-reveal.in{opacity:1 !important;transform:none !important}
+.aj-cap{text-shadow:0 0 18px var(--aj-bg),0 0 38px var(--aj-bg)}
 .aj{--aj-bg:#efebe3;--aj-land:#e3ddd0;--aj-edge:#cdc3b0;--aj-pin:#b8862f;--aj-ink:#1c1a16;--aj-soft:#5f584c;--aj-glass:rgba(250,247,241,.82);--aj-line:rgba(28,26,22,.14)}
 .aj[data-mode="night"]{--aj-bg:#0b1019;--aj-land:#243046;--aj-edge:#4b5c7c;--aj-pin:#dcc08a;--aj-ink:#f3efe6;--aj-soft:#a9a397;--aj-glass:rgba(12,16,24,.72);--aj-line:rgba(243,239,230,.16)}
 .aj-pinwrap{position:sticky;top:var(--aj-top,0px);height:calc(100vh - var(--aj-top,0px));height:calc(100svh - var(--aj-top,0px));overflow:hidden}
@@ -641,7 +645,9 @@ html.aj-on .hero .hero-sub{display:none}
 .aj-labels{position:absolute;inset:0;pointer-events:none;transition:opacity .3s linear}
 .aj-label{position:absolute;left:0;top:0;white-space:nowrap;font:600 11px/1 var(--sans,Inter,system-ui,sans-serif);letter-spacing:.14em;text-transform:uppercase;color:var(--aj-soft);margin:-5px 0 0 14px}
 .aj-label:empty{display:none}
-.aj-vids{position:absolute;inset:0}
+.aj-mapcards{position:absolute;inset:0;pointer-events:none}
+.aj-mapcard{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;display:block}
+.aj-vids{position:absolute;inset:0;isolation:isolate}
 .aj-clip{position:absolute;inset:0;opacity:0;pointer-events:none}
 .aj-clip img,.aj-clip video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .aj-clip video{visibility:hidden}
@@ -841,7 +847,7 @@ html.aj-on .hero .hero-sub{display:none}
 </header>
 
 <!-- ══ 1b. THE JOURNEY — scroll film across the five (js/arth-journey.js) ══ -->
-<section class="aj" id="journey" aria-label="A scroll-through film of the five Arthaland buildings" data-video="/video/arthaland/" data-v="1"
+<section class="aj" id="journey" aria-label="A scroll-through film of the five Arthaland buildings" data-video="/video/arthaland/" data-v="2"
   data-intro="&lt;b&gt;Five addresses. One standard.&lt;/b&gt;&lt;i&gt;Scroll to travel from Makati to Cebu.&lt;/i&gt;"
   data-outro="&lt;b&gt;Four cities. Five buildings.&lt;/b&gt;&lt;i&gt;LEED, WELL, EDGE and BERDE pursued on every one.&lt;/i&gt;&lt;a href=&quot;#enquire&quot;&gt;Not sure which? Ask us&lt;/a&gt;">
 <script type="application/json" id="journey-data">[{"id": "sondris", "name": "Sondris", "city": "Makati", "where": "Legazpi Village, Makati", "ll": [14.5513, 121.0168], "accent": "#c99a4e", "font": "f-sondris", "href": "/sondris.html", "line": "Thirty-seven storeys on Arnaiz Avenue, built with Mitsui Fudosan (Asia). From the two-bedroom up, the balcony becomes an enclosed Sun Room.", "facts": ["252 residences", "46&ndash;230 sqm", "From &#8369;21.1M", "Turnover 2030"], "note": "Artist's perspective, animated. Prices and dates are the developer's and can change."}, {"id": "eluria", "name": "Eluria", "city": "Makati", "where": "Rada Street, Makati", "ll": [14.5551, 121.0181], "accent": "#9cae94", "font": "f-eluria", "href": "/eluria.html", "line": "Thirty-seven residences in thirty-one storeys, two to a floor, each reached by a private lift that opens inside the home.", "facts": ["37 residences", "288&ndash;580 sqm", "Now selling"], "note": "Artist's perspective, animated."}, {"id": "liv", "name": "Liv", "city": "Quezon City", "where": "Katipunan Avenue, Quezon City", "ll": [14.632, 121.0734], "accent": "#6fa9b5", "font": "f-liv", "href": "/liv.html", "line": "Forty-six storeys on Katipunan with a private bridgeway into Ateneo Gate 1. Studios from 24 sqm, the way into the portfolio.", "facts": ["748 residences", "24&ndash;70 sqm", "From &#8369;8.3M", "Turnover 2031"], "note": "Artist's perspective, animated. Prices and dates are the developer's and can change."}, {"id": "una", "name": "Una", "city": "Bi&ntilde;an, Laguna", "where": "Sevina Park, Bi&ntilde;an, Laguna", "ll": [14.2574, 121.0452], "accent": "#cf8567", "font": "f-una", "href": "/una.html", "line": "Three towers in Sevina Park, next door to De La Salle Laguna. Studios and one-bedrooms come with air conditioning, kitchen, bed and wardrobe.", "facts": ["1,236 residences", "28&ndash;37 sqm", "From &#8369;5.8M", "From 2026"], "note": "Artist's perspective, animated. Prices and dates are the developer's and can change."}, {"id": "lucima", "name": "Lucima", "city": "Cebu", "where": "Cebu Business Park", "ll": [10.3178, 123.9085], "accent": "#cbbd9a", "font": "f-lucima", "href": "/lucima.html", "line": "The one that is finished. Turned over in 2024: thirty-seven storeys on Cardinal Rosales Avenue with 2.9 metre ceilings.", "facts": ["265 residences", "38&ndash;318 sqm", "Completed 2024"], "note": "Developer imagery, animated."}]</script>
@@ -1167,6 +1173,6 @@ if (typeof syncLogos === 'function') syncLogos();
 <script src="/js/brutalist-shell.js?v=150" defer></script>
 <script src="/js/a11y.js?v=149" defer></script>
 <script src="/js/ph-map.js?v=1" defer></script>
-<script src="/js/arth-journey.js?v=1" defer></script>
+<script src="/js/arth-journey.js?v=2" defer></script>
 </body>
 </html>
