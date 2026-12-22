@@ -1,39 +1,35 @@
 /* ============================================================================
-   Arthaland journey: a scroll-driven film across the five addresses.
+   Arthaland film: five addresses, one full-screen moving shot each.
    ----------------------------------------------------------------------------
-   Scroll is the playhead. The film is a timeline of parts, each measured in
-   viewport heights of scrolling:
-     intro   the Philippines, five pins light up
-     travel  the map flies from the last address to the next one
-     rise    video: the street map of the site rises into the building
-     sig     video: the building's own camera move, with its facts
-     out     the video lets go and the map takes over again
-     outro   all five pins, and the enquiry
-   Videos are fetched whole as Blobs, so seeking works on any host, and only
-   the clips near the playhead are loaded. Day and night are two sets of the
-   same clips; the switch keeps the playhead where it is.
+   Scroll chooses WHICH shot is on screen; it never drives the frames. Each shot
+   is one seamless loop that plays by itself, so there is always movement.
+     opening   a reel cut from all five, with the title
+     5 x shot  the building, its facts, and where it stands on the map
+     closing   the reel again, with the enquiry
+   Only the shot on screen is downloaded first; the next one starts once that
+   can play through. Until a shot is really playing (slow line, busy machine,
+   iPhone low power mode) its still drifts slowly in its place, and play() is
+   tried again on every touch and by a once-a-second check.
+   Files: <name>-<day|night>[-p|-s].mp4  (-p = 3:4 crop for upright phones, -s = lighter, for slow lines).
    With reduced motion, or if anything is missing, the page keeps its static
    wall of five (the section never mounts).
-   Map data: coastline (c) Natural Earth (public domain); street maps inside
-   the videos (c) OpenStreetMap contributors.
+   Map data: coastline (c) Natural Earth (public domain).
    ========================================================================== */
 (function () {
   'use strict';
   var root = document.getElementById('journey');
   var MAP = window.PH_MAP;
-  if (!root || !MAP || !window.fetch || !window.requestAnimationFrame) return;
+  if (!root || !MAP || !window.requestAnimationFrame) return;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
   var dataEl = document.getElementById('journey-data');
   var B = [];
   try { B = JSON.parse(dataEl ? dataEl.textContent : '[]'); } catch (e) { return; }
   if (!B.length) return;
-  var VDIR = root.getAttribute('data-video') || '/video/arthaland/';
+  var VDIR = root.getAttribute('data-video') || '/video/arthaland/f/';
   var VVER = root.getAttribute('data-v') || '1';
-  var small = matchMedia('(max-width: 860px), (hover: none) and (pointer: coarse)');
-  var phone = function () { return small.matches; };
+  var upright = matchMedia('(max-width: 1024px) and (orientation: portrait)');
+  var touch = matchMedia('(hover: none) and (pointer: coarse)');
 
-  /* ── Day or night ─────────────────────────────────────────────────── */
   function initialMode() {
     try {
       var m = localStorage.getItem('arthMode');
@@ -46,76 +42,49 @@
   }
   var mode = initialMode();
 
-  /* ── Timeline ──────────────────────────────────────────────────────── */
-  // card: the clean street map of the address, with the name; rise: the
-  // tower grows out of the city; sig: the building's own camera move + facts.
-  var W = { intro: 1.0, card: 0.8, rise: 1.0, sig: 1.6, outro: 1.0 };
-  var parts = [], total = 0;
-  function add(kind, i, w) { w = w || W[kind]; parts.push({ kind: kind, i: i, a: total, b: total + w }); total += w; }
-  add('intro', -1);
-  B.forEach(function (b, i) { add('card', i); add('rise', i, W.rise * (b.riseW || 1)); add('sig', i, W.sig * (b.sigW || 1)); });
-  add('outro', -1);
+  /* ── Scenes, in screens of scrolling ─────────────────────────────── */
+  var S = [{ id: 'reel', len: 0.9 }];
+  B.forEach(function (b) { S.push({ id: b.id, b: b, len: 1.35 }); });
+  S.push({ id: 'reel', len: 0.9, end: true });
+  var total = 0;
+  S.forEach(function (s) { s.a = total; total += s.len; s.z = total; });
 
   /* ── DOM ───────────────────────────────────────────────────────────── */
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
-  var stage = el('div', 'aj-stage');
-  var mapBox = el('div', 'aj-map');
-  var NS = 'http://www.w3.org/2000/svg';
-  var svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 ' + MAP.w + ' ' + MAP.h);
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('width', MAP.w); svg.setAttribute('height', MAP.h);
-  svg.innerHTML = '<path class="aj-land" d="' + MAP.d + '"/><g class="aj-routes"></g><g class="aj-pins"></g>';
-  mapBox.appendChild(svg);
-  var gRoutes = svg.querySelector('.aj-routes'), gPins = svg.querySelector('.aj-pins');
-  var pinEls = [], routeEls = [];
-  B.forEach(function (b, i) {
-    var p = MAP.pins[b.id];
-    var c = document.createElementNS(NS, 'circle');
-    c.setAttribute('cx', p[0]); c.setAttribute('cy', p[1]); c.setAttribute('r', 5);
-    c.setAttribute('class', 'aj-pin');
-    gPins.appendChild(c); pinEls.push(c);
-    if (i > 0) {
-      var q = MAP.pins[B[i - 1].id], l = document.createElementNS(NS, 'line');
-      l.setAttribute('x1', q[0]); l.setAttribute('y1', q[1]); l.setAttribute('x2', p[0]); l.setAttribute('y2', p[1]);
-      l.setAttribute('class', 'aj-route'); l.setAttribute('pathLength', '1');
-      gRoutes.appendChild(l); routeEls.push(l);
-    } else routeEls.push(null);
+  var stage = el('div', 'aj-stage'), vids = el('div', 'aj-vids'), veil = el('div', 'aj-veil'), copy = el('div', 'aj-copy');
+  S.forEach(function (s, n) {
+    var b = s.b;
+    if (b) {
+      s.copy = el('article', 'aj-card');
+      s.copy.style.setProperty('--ac', b.accent);
+      s.copy.innerHTML =
+        '<span class="aj-where">' + b.where + '</span>' +
+        '<p class="aj-name ' + (b.font || '') + '" role="heading" aria-level="2">' + b.name + '</p>' +
+        '<p class="aj-line">' + b.line + '</p>' +
+        '<div class="aj-facts">' + b.facts.map(function (f) { return '<span>' + f + '</span>'; }).join('') + '</div>' +
+        '<a class="aj-go" href="' + b.href + '">Explore ' + b.name + ' <em aria-hidden="true">&rarr;</em></a>' +
+        '<small class="aj-note">' + b.note + '</small>';
+    } else {
+      s.copy = el('div', 'aj-cap', root.getAttribute(s.end ? 'data-outro' : 'data-intro') || '');
+    }
+    copy.appendChild(s.copy);
   });
-  var labels = el('div', 'aj-labels');
-  var labelEls = B.map(function (b, i) {
-    var s = el('span', 'aj-label', (i > 0 && B[i - 1].city === b.city) ? '' : b.city);
-    labels.appendChild(s); return s;
-  });
-  var cardsBox = el('div', 'aj-mapcards');
-  var mapCards = B.map(function (b) { var m = el('img', 'aj-mapcard'); m.alt = ''; m.decoding = 'async'; cardsBox.appendChild(m); return m; });
-  function setMapCard(i) { var u = VDIR + B[i].id + '-map-' + mode + '.webp?v=' + VVER; if (mapCards[i].getAttribute('src') !== u) mapCards[i].src = u; }
-  var vids = el('div', 'aj-vids');
-  var veil = el('div', 'aj-veil');
-  var copy = el('div', 'aj-copy');
-  var cap = el('div', 'aj-cap');           // travel and intro captions
-  var cards = B.map(function (b) {
-    var c = el('article', 'aj-card');
-    c.style.setProperty('--ac', b.accent);
-    c.innerHTML =
-      '<span class="aj-where">' + b.where + '</span>' +
-      '<p class="aj-name ' + (b.font || '') + '" role="heading" aria-level="2">' + b.name + '</p>' +
-      '<p class="aj-line">' + b.line + '</p>' +
-      '<div class="aj-facts">' + b.facts.map(function (f) { return '<span>' + f + '</span>'; }).join('') + '</div>' +
-      '<a class="aj-go" href="' + b.href + '">Explore ' + b.name + ' <em aria-hidden="true">&rarr;</em></a>' +
-      '<small class="aj-note">' + b.note + '</small>';
-    copy.appendChild(c); return c;
-  });
-  var nameplates = B.map(function (b) {
-    var n = el('div', 'aj-plate ' + (b.font || ''), b.name);
-    n.style.setProperty('--ac', b.accent);
-    copy.appendChild(n); return n;
-  });
+
+  var loc = el('div', 'aj-loc');
+  loc.setAttribute('aria-hidden', 'true');
+  loc.innerHTML = '<svg viewBox="0 0 ' + MAP.w + ' ' + MAP.h + '"><path class="aj-land" d="' + MAP.d + '"/>' +
+    B.map(function (b, i) {
+      if (!i) return '';
+      var p = MAP.pins[B[i - 1].id], q = MAP.pins[b.id];
+      return '<line class="aj-route" x1="' + p[0] + '" y1="' + p[1] + '" x2="' + q[0] + '" y2="' + q[1] + '"/>';
+    }).join('') + '<g class="aj-here"><circle class="aj-ring" r="46"/><circle class="aj-pin" r="24"/></g></svg><span></span>';
+  var here = loc.querySelector('.aj-here'), locTx = loc.querySelector('span'), routes = loc.querySelectorAll('.aj-route');
+
   var rail = el('nav', 'aj-rail'); rail.setAttribute('aria-label', 'Jump to a building');
   var dots = B.map(function (b, i) {
     var d = el('button', 'aj-dot', '<i></i><span>' + b.name + '</span>');
     d.type = 'button'; d.style.setProperty('--ac', b.accent); d.setAttribute('aria-label', 'Go to ' + b.name);
-    d.addEventListener('click', function () { jump(i); });
+    d.addEventListener('click', function () { scrollTo({ top: top0 + (S[i + 1].a + 0.35) * innerHeight, behavior: 'smooth' }); });
     rail.appendChild(d); return d;
   });
   var toggle = el('div', 'aj-mode');
@@ -123,233 +92,144 @@
   toggle.innerHTML = '<button type="button" data-m="day"><i class="fas fa-sun" aria-hidden="true"></i> Day</button>' +
                      '<button type="button" data-m="night"><i class="fas fa-moon" aria-hidden="true"></i> Night</button>';
   toggle.addEventListener('click', function (e) {
-    var t = e.target.closest('button'); if (t) setMode(t.getAttribute('data-m'), true);
+    var t = e.target.closest('button'); if (!t) return;
+    mode = t.getAttribute('data-m');
+    try { localStorage.setItem('arthMode', mode); } catch (x) {}
+    paintMode(); show();
   });
-  var bar = el('div', 'aj-bar', '<span></span>');
-  var hint = el('div', 'aj-hint', '<span>Scroll to travel</span><i aria-hidden="true"></i>');
-  stage.appendChild(mapBox); stage.appendChild(labels); stage.appendChild(cardsBox); stage.appendChild(vids); stage.appendChild(veil);
-  stage.appendChild(copy); stage.appendChild(cap); stage.appendChild(rail); stage.appendChild(toggle);
-  stage.appendChild(bar); stage.appendChild(hint);
-  var pinWrap = el('div', 'aj-pinwrap'); pinWrap.appendChild(stage);
-  root.appendChild(pinWrap);
+  function paintMode() {
+    root.setAttribute('data-mode', mode);
+    toggle.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-m') === mode)); });
+  }
+  var bar = el('div', 'aj-bar', '<span></span>'), fill = bar.firstChild;
+  var hint = el('div', 'aj-hint', '<span>Scroll</span><i aria-hidden="true"></i>');
+  [vids, veil, copy, loc, rail, toggle, bar, hint].forEach(function (n) { stage.appendChild(n); });
+  var pin = el('div', 'aj-pinwrap'); pin.appendChild(stage); root.appendChild(pin);
   document.documentElement.classList.add('aj-on');
 
-  /* ── Clips: one slot per building and kind; each mode has its own file ─ */
-  var clips = {};      // key "i:rise" / "i:sig"
-  B.forEach(function (b, i) {
-    ['rise', 'sig'].forEach(function (k) {
-      var wrap = el('div', 'aj-clip');
-      var img = el('img'); img.alt = ''; img.decoding = 'async';
-      wrap.appendChild(img); vids.appendChild(wrap);
-      clips[i + ':' + k] = { i: i, k: k, wrap: wrap, img: img, video: null, url: null, loading: null, cur: 0, dur: 10 };
-    });
-  });
-  function file(c, m) { return VDIR + B[c.i].id + '-' + c.k + '-' + m + (phone() ? '-m' : '') + '.mp4?v=' + VVER; }
-  function poster(c, m) { return VDIR + B[c.i].id + '-' + c.k + '-' + m + '.webp?v=' + VVER; }
-  function setPoster(c) { var p = poster(c, mode); if (c.img.getAttribute('src') !== p) c.img.src = p; }
-  // Clips stream straight from the server and play at normal speed when
-  // their moment comes; scroll decides which moment it is, not the frame.
-  function load(c, pre) {
-    var url = file(c, mode);
-    if (c.url === url && c.video) { if (pre === 'auto' && c.video.preload !== 'auto') c.video.preload = 'auto'; return; }
-    c.url = url;
+  /* ── Shots ─────────────────────────────────────────────────────────── */
+  // A slow line gets the 1280 files; so does everyone once a shot has had to stop and wait twice.
+  var net = navigator.connection || {}, stalls = 0;
+  var slow = !!net.saveData || /2g|3g/.test(net.effectiveType || '');
+  var shots = {}, cur = null, onScreen = true, layer = 0;
+  function shot(id) {
+    var name = id + '-' + mode, p = upright.matches ? '-p' : '', key = name + p, s = shots[key];
+    if (s) return s;
+    var w = el('div', 'aj-clip'), img = el('img');
+    img.alt = ''; img.decoding = 'async'; img.src = VDIR + key + '.webp?v=' + VVER;
+    w.appendChild(img); vids.appendChild(w);
+    return (shots[key] = { key: key, name: name, p: p, el: w, v: null });
+  }
+  function src(s) { return VDIR + s.name + (s.p || (slow || touch.matches ? '-s' : '')) + '.mp4?v=' + VVER; }
+  function fetchShot(s) {
+    if (s.v) return;
     var v = document.createElement('video');
-    v.muted = true; v.playsInline = true; v.preload = pre || 'auto';
+    v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
     v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('disablepictureinpicture', '');
-    v.addEventListener('loadeddata', function () { v.classList.add('ready'); });
-    v.src = url;
-    if (c.video) { c.video.pause(); c.video.removeAttribute('src'); c.video.load(); c.video.remove(); }
-    c.video = v; c.state = 'off'; c.wrap.appendChild(v);
-    apply(c);
+    v.setAttribute('aria-hidden', 'true'); v.tabIndex = -1;
+    // shown only once pictures are really moving
+    v.addEventListener('timeupdate', function t() { if (v.currentTime > 0.04) { s.el.classList.add('live'); v.removeEventListener('timeupdate', t); } });
+    v.addEventListener('waiting', function () {            // only when the line ran dry, not a busy processor
+      var n = v.buffered.length, have = n ? v.buffered.end(n - 1) : 0;
+      if (s === cur && v.currentTime > 0.5 && have < v.duration - 0.5 && have - v.currentTime < 0.5 && ++stalls >= 2) slow = true;
+    });
+    v.addEventListener('canplaythrough', function () { s.full = true; if (s === cur) ahead(); });
+    v.addEventListener('error', function () {
+      if (s.v !== v) return;
+      s.el.classList.remove('live'); v.remove(); s.v = null;
+      s.fails = (s.fails || 0) + 1;                     // the once-a-second check tries again
+    });
+    s.v = v; v.src = src(s); s.el.appendChild(v);
   }
-  function want(c, st) { if (c.state === st) return; var prev = c.state; c.state = st; c.prev = prev; apply(c); }
-  function apply(c) {
-    var v = c.video; if (!v) return;
-    if (c.state === 'play') {
-      if (c.prev !== 'play' && c.prev !== 'hold0') { try { v.currentTime = 0; } catch (e) {} }
-      var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
-    } else if (c.state === 'hold0') {
-      v.pause(); if (v.currentTime > 0.05) { try { v.currentTime = 0; } catch (e) {} }
-    } else v.pause();
+  function play(s) { if (!s.v || !onScreen || document.hidden) return; var r = s.v.play(); if (r && r.catch) r.catch(function () {}); }
+  function ahead() {                       // the next scene, once the current one is safe
+    var n = S[Math.min(S.length - 1, at + 1)]; if (n) fetchShot(shot(n.id));
+  }
+  function drop(s) {
+    if (s.v) { s.v.pause(); s.v.removeAttribute('src'); s.v.load(); s.v.remove(); s.v = null; }
+    s.el.remove(); delete shots[s.key];
   }
 
-  function setMode(m, user) {
-    if (m !== 'day' && m !== 'night') return;
-    mode = m;
-    root.setAttribute('data-mode', m);
-    toggle.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-m') === m)); });
-    if (user) { try { localStorage.setItem('arthMode', m); } catch (e) {} }
-    Object.keys(clips).forEach(function (k) {
-      var c = clips[k];
-      if (c.img.getAttribute('src')) setPoster(c);
-      if (mapCards[c.i].getAttribute('src')) setMapCard(c.i);
-      if (c.video) { c.video.classList.remove('ready'); }
-      c.url = null;
-    });
-    need();
-  }
-
-  /* ── The country map (intro and outro only) ───────────────────────── */
-  var vw = innerWidth, vh = innerHeight, sectionTop = 0, navH = 0, lastView = null;
-  var COUNTRY = { x: MAP.w * 0.5, y: MAP.h * 0.5, z: 1 };
-  function fitZ() { return Math.min(vw / MAP.w, vh / MAP.h) * 0.92; }
-  function place(v) {
-    lastView = v;
-    var k = fitZ() * v.z;
-    svg.style.transform = 'translate(' + (vw / 2 - v.x * k) + 'px,' + (vh / 2 - v.y * k) + 'px) scale(' + k + ')';
-    svg.style.setProperty('--k', k);
-    var placed = [];
-    B.forEach(function (b, i) {
-      var p = MAP.pins[b.id], x = vw / 2 + (p[0] - v.x) * k, y = vh / 2 + (p[1] - v.y) * k;
-      var clash = placed.some(function (q) { return Math.abs(q[1] - y) < 18 && Math.abs(q[0] - x) < 120; });
-      if (!clash && labelEls[i].textContent) placed.push([x, y]);
-      labelEls[i].style.visibility = clash ? 'hidden' : '';
-      labelEls[i].style.transform = 'translate(' + x + 'px,' + y + 'px)';
-    });
-  }
-
-  /* ── The frame: where the playhead is, what shows ──────────────────── */
-  var clamp = function (x, a, b) { return x < a ? a : x > b ? b : x; };
-  var ss = function (a, b, x) { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
-  var playhead = 0, active = null;
-  function partAt(t) { for (var i = 0; i < parts.length; i++) if (t < parts[i].b) return parts[i]; return parts[parts.length - 1]; }
-  function need() {                     // load the clips of the building in view and the next one
-    var p = partAt(playhead), i = Math.max(0, p.i);
-    if (p.kind === 'outro') i = B.length - 1;
-    [i, i + 1].forEach(function (j) {
-      if (j >= B.length) return;
-      setMapCard(j);
-      ['rise', 'sig'].forEach(function (k) {
-        var c = clips[j + ':' + k]; setPoster(c);
-        load(c, j === i || k === 'rise' ? 'auto' : 'metadata');   // the next building's long shot waits its turn
-      });
-    });
-  }
-  var lastNeed = -1;
-  function frame() {
-    var p = partAt(playhead), u = clamp((playhead - p.a) / (p.b - p.a), 0, 1);
-    var i = p.i, show = null, mapOn = 0, label = 0, cardO = -1, cardI = -1, under = null;
-    var capText = '', capOn = 0;
-    function capFor(j) {
-      return '<span class="aj-k">' + (j + 1) + ' of ' + B.length + '</span>' +
-        '<span class="aj-n ' + (B[j].font || '') + '">' + B[j].name + '</span>' +
-        '<i>' + B[j].where + '</i>' + (j > 0 ? '<em>' + hop(j) + '</em>' : '');
+  /* ── Which scene is on ─────────────────────────────────────────────── */
+  var at = -1, top0 = 0;
+  function show() {
+    var sc = S[at], s = shot(sc.id), prev = cur;
+    if (s !== prev) {
+      cur = s;
+      s.el.style.zIndex = ++layer;         // newest on top, fades in over the last one
+      void s.el.offsetWidth;
+      s.el.classList.add('on');
+      if (prev) setTimeout(function () { if (cur !== prev) { prev.el.classList.remove('on'); if (prev.v) prev.v.pause(); } }, 750);
     }
-    if (p.kind === 'intro') {
-      mapOn = 1 - ss(.6, .74, u); label = mapOn;
-      capText = root.getAttribute('data-intro') || ''; capOn = 1 - ss(.5, .64, u);
-      cardI = 0; cardO = ss(.72, .88, u);                    // dip: the country goes, then the street map comes
-    } else if (p.kind === 'card') {
-      cardI = i; cardO = 1;
-      if (i > 0) {                                          // dip: the last shot goes, then the map comes
-        under = { c: clips[(i - 1) + ':sig'], o: 1 - ss(0, .22, u) };
-        cardO = ss(.18, .36, u);
-      }
-      capText = capFor(i); capOn = ss(.2, .36, u) * (1 - ss(.58, .7, u));
-      show = { c: clips[i + ':rise'], t: 0, o: ss(.72, .92, u) };
-    } else if (p.kind === 'rise') {
-      show = { c: clips[i + ':rise'], t: u, o: 1 };
-    } else if (p.kind === 'sig') {
-      show = { c: clips[i + ':sig'], t: u, o: 1 };
-    } else if (p.kind === 'outro') {
-      mapOn = ss(.22, .45, u); label = ss(.35, .6, u);
-      under = { c: clips[(B.length - 1) + ':sig'], o: 1 - ss(0, .25, u) };
-      capText = root.getAttribute('data-outro') || ''; capOn = ss(.4, .65, u);
+    fetchShot(s); play(s);
+    if (s.full) ahead();
+    // keep the scenes on either side, let the rest go
+    var keep = {}; [at - 1, at, at + 1].forEach(function (n) { if (S[n]) keep[S[n].id + '-' + mode] = 1; });
+    setTimeout(function () { Object.keys(shots).forEach(function (k) { var x = shots[k]; if (x !== cur && x !== prev && !keep[x.name]) drop(x); }); }, 900);
+  }
+  function scene(n) {
+    at = n; show();
+    S.forEach(function (s, j) {
+      s.copy.classList.toggle('on', j === n);
+      if (j === n) s.copy.removeAttribute('inert'); else s.copy.setAttribute('inert', '');
+    });
+    var b = S[n].b, i = n - 1;
+    stage.classList.toggle('has-b', !!b);
+    dots.forEach(function (d, j) { d.classList.toggle('on', j === i); d.classList.toggle('done', j < i); });
+    routes.forEach(function (r, j) { r.classList.toggle('on', !!b && j < i); });
+    if (b) {
+      loc.style.setProperty('--ac', b.accent);
+      var p = MAP.pins[b.id]; here.style.transform = 'translate(' + p[0] + 'px,' + p[1] + 'px)';
+      locTx.innerHTML = '<b>' + (i + 1) + ' of ' + B.length + '</b>' + (i ? hop(i) : b.city);
     }
-    var view = COUNTRY;
-    place(view);
-    mapBox.style.opacity = mapOn;
-    mapCards.forEach(function (m, j) { m.style.opacity = j === cardI ? Math.max(0, cardO) : 0; });
-    labels.style.opacity = label;
-    // pins: lit once reached, the current one pulses
-    var reached = p.kind === 'intro' ? Math.floor(u * 6) - 1 : (p.kind === 'outro' ? B.length : i);
-    pinEls.forEach(function (c, j) {
-      var lit = p.kind === 'intro' ? j <= reached : true;
-      c.classList.toggle('lit', lit); c.classList.toggle('now', false);
-    });
-    routeEls.forEach(function (l, j) {
-      if (!l) return;
-      var d = p.kind === 'outro' ? ss(.45, .85, u) : 0;
-      l.style.strokeDashoffset = String(1 - d);
-    });
-    // clips
-    Object.keys(clips).forEach(function (k) {
-      var c = clips[k], on = show && show.c === c, un = under && under.c === c;
-      c.wrap.style.opacity = on ? show.o : (un ? under.o : 0);
-      c.wrap.style.zIndex = on ? 2 : 1;
-      c.wrap.classList.toggle('on', (!!on && show.o > 0) || (!!un && under.o > 0));
-      var st = 'off';
-      if (on) st = (p.kind === 'rise' || p.kind === 'sig') ? 'play' : 'hold0';
-      else if (un) st = 'hold';
-      want(c, st);
-    });
-    active = show ? show.c : null;
-    // copy
-    nameplates.forEach(function (n, j) {
-      var o = 0;
-      if (j === i && p.kind === 'rise') o = ss(.55, .75, u);
-      if (j === i && p.kind === 'sig') o = 1 - ss(.05, .25, u);
-      n.style.opacity = o; n.style.transform = 'translate(-50%,' + (12 * (1 - o)) + 'px)';
-    });
-    cards.forEach(function (c, j) {
-      var o = (j === i && p.kind === 'sig') ? ss(.15, .32, u) * (1 - ss(.92, 1, u)) : 0;
-      c.style.opacity = o; c.style.transform = 'translateY(' + (18 * (1 - o)) + 'px)';
-      c.style.pointerEvents = o > .5 ? 'auto' : 'none';
-      c.setAttribute('aria-hidden', o > .5 ? 'false' : 'true');
-    });
-    if (cap.getAttribute('data-t') !== capText) { cap.innerHTML = capText; cap.setAttribute('data-t', capText); }
-    cap.style.opacity = capOn;
-    veil.style.opacity = (p.kind === 'sig') ? ss(.15, .32, u) * (1 - ss(.92, 1, u)) : 0;
-    var cur = p.kind === 'intro' ? -1 : (p.kind === 'outro' ? B.length : i);
-    dots.forEach(function (d, j) { d.classList.toggle('on', j === cur); d.classList.toggle('done', j < cur); });
-    bar.firstChild.style.transform = 'scaleX(' + (playhead / total) + ')';
-    hint.style.opacity = playhead < .25 ? 1 : 0;
-    var key = (p.kind === 'outro' ? B.length - 1 : Math.max(0, i));
-    if (key !== lastNeed) { lastNeed = key; need(); }
   }
   function hop(i) {
     var a = B[i - 1].ll, b = B[i].ll, R = 6371, r = Math.PI / 180;
     var d = 2 * R * Math.asin(Math.sqrt(Math.pow(Math.sin((b[0] - a[0]) * r / 2), 2) +
       Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.pow(Math.sin((b[1] - a[1]) * r / 2), 2)));
-    return d < 1 ? Math.round(d * 1000 / 50) * 50 + ' m away' : (d < 20 ? d.toFixed(1) : Math.round(d)) + ' km away';
+    return (d < 1 ? Math.round(d * 1000 / 50) * 50 + ' m' : (d < 20 ? d.toFixed(1) : Math.round(d)) + ' km') + ' from ' + B[i - 1].name;
   }
 
   /* ── Scroll and size ──────────────────────────────────────────────── */
-  // The site's navbar stays stuck to the top; the stage sits just under it.
   function navBottom() {
-    var n = document.getElementById('navbar');
-    if (!n) return 0;
-    var cs = getComputedStyle(n);
-    if (cs.position !== 'sticky' && cs.position !== 'fixed') return 0;
-    return Math.max(0, Math.round(n.getBoundingClientRect().bottom));
+    var n = document.getElementById('navbar'); if (!n) return 0;
+    var c = getComputedStyle(n);
+    if (c.position !== 'sticky' && c.position !== 'fixed') return 0;
+    return Math.max(0, Math.round(n.offsetHeight + (parseFloat(c.top) || 0)));
   }
   function measure() {
-    navH = navBottom();
-    vw = innerWidth; vh = innerHeight - navH;
-    root.style.setProperty('--aj-top', navH + 'px');
-    root.style.height = (total * innerHeight + innerHeight) + 'px';
-    sectionTop = root.getBoundingClientRect().top + scrollY;
+    root.style.setProperty('--aj-top', navBottom() + 'px');
+    root.style.height = Math.round((total + 1) * innerHeight) + 'px';
+    top0 = root.getBoundingClientRect().top + scrollY;
   }
-  var inView = false;
-  function onScroll() {
-    var y = scrollY - sectionTop;
-    playhead = clamp(y / innerHeight, 0, total - 1e-4);
-    inView = y > -innerHeight && y < (total + 1) * innerHeight;
-    if (!inView) return;
-    frame();
+  var queued = false;
+  function onScroll() { if (!queued) { queued = true; requestAnimationFrame(tick); } }
+  function tick() {
+    queued = false;
+    var t = Math.max(0, Math.min(total - 1e-4, (scrollY - top0) / innerHeight)), n = 0;
+    while (n < S.length - 1 && t >= S[n].z) n++;
+    fill.style.transform = 'scaleX(' + (t / total) + ')';
+    stage.classList.toggle('moved', t > 0.2);
+    if (n !== at) scene(n);
   }
-  function jump(i) {
-    var p = parts.filter(function (x) { return x.kind === 'rise' && x.i === i; })[0];
-    if (!p) return;
-    scrollTo({ top: sectionTop + (p.a + 0.02) * innerHeight, behavior: 'smooth' });
-  }
-  var lastW = vw;
+  var lastW = innerWidth;
   addEventListener('resize', function () {
-    if (small.matches && innerWidth === lastW) { vh = innerHeight - navH; place(lastView || COUNTRY); return; }  // URL bar only
-    lastW = innerWidth; measure(); onScroll();
+    if (touch.matches && innerWidth === lastW) return;      // phone address bar only
+    lastW = innerWidth; measure(); tick(); show();
   });
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('load', function () { measure(); onScroll(); });
-  setMode(mode, false);
-  measure(); onScroll();
+  function onOff() { if (!cur) return; if (onScreen && !document.hidden) play(cur); else if (cur.v) cur.v.pause(); }
+  document.addEventListener('visibilitychange', onOff);
+  addEventListener('pageshow', onOff);
+  if (window.IntersectionObserver) new IntersectionObserver(function (e) { onScreen = e[e.length - 1].isIntersecting; onOff(); }).observe(pin);
+  // A browser that refused to start by itself will after a touch, click or key.
+  ['touchend', 'pointerup', 'keydown'].forEach(function (n) { addEventListener(n, function () { if (cur && cur.v && cur.v.paused) play(cur); }, { passive: true }); });
+  setInterval(function () {
+    if (!cur || !onScreen || document.hidden) return;
+    if (!cur.v) { if ((cur.fails || 0) < 4) { fetchShot(cur); play(cur); } return; }
+    if (cur.v.paused) play(cur);
+  }, 1000);
+
+  paintMode(); measure(); tick();
 })();
