@@ -140,6 +140,7 @@
       s.fails = (s.fails || 0) + 1;                     // the once-a-second check tries again
     });
     s.v = v; v.src = src(s); s.el.appendChild(v);
+    s.since = Date.now();
   }
   function play(s) { if (!s.v || !onScreen || document.hidden) return; var r = s.v.play(); if (r && r.catch) r.catch(function () {}); }
   function ahead() {                       // the next scene, once the current one is safe
@@ -155,7 +156,7 @@
   function show() {
     var sc = S[at], s = shot(sc.id), prev = cur;
     if (s !== prev) {
-      cur = s;
+      cur = s; s.shown = Date.now();
       s.el.style.zIndex = ++layer;         // newest on top, fades in over the last one
       void s.el.offsetWidth;
       s.el.classList.add('on');
@@ -228,7 +229,13 @@
   setInterval(function () {
     if (!cur || !onScreen || document.hidden) return;
     if (!cur.v) { if ((cur.fails || 0) < 4) { fetchShot(cur); play(cur); } return; }
-    if (cur.v.paused) play(cur);
+    if (!cur.v.paused && cur.el.classList.contains('live')) return;
+    // on screen for 4 s and still not moving for want of data: take the light file
+    if (!slow && !cur.p && !cur.v.paused && cur.v.readyState < 3 && Date.now() - Math.max(cur.since, cur.shown || 0) > 4000) {
+      slow = true; var old = cur.v; cur.v = null; old.pause(); old.removeAttribute('src'); old.load(); old.remove();
+      fetchShot(cur);
+    }
+    play(cur);
   }, 1000);
 
   paintMode(); measure(); tick();
